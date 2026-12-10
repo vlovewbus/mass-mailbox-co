@@ -136,7 +136,7 @@
     var cards = Array.prototype.slice.call(grid.querySelectorAll(".product-card"));
     var state = { category: "all", size: "all", material: "all", lockable: "all", sort: "catalog" };
     var allowed = {
-      category: ["all", "standard", "large", "locking", "decorative", "posts"],
+      category: ["all", "standard", "large", "locking", "decorative", "posts", "accessories"],
       size: ["all", "standard", "large", "xl", "accessory"],
       lockable: ["all", "yes", "no"],
       sort: ["catalog", "price-asc", "price-desc"]
@@ -370,6 +370,7 @@
     aside.append(h, totalsNode(priced), shippingNote(priced), checkout);
     layout.append(list, aside);
     root.append(layout);
+    appendCartCrossSell(root, priced.lines);
     if (focusId) {
       var focus = document.getElementById(focusId);
       if (focus) focus.focus();
@@ -746,6 +747,126 @@
     if (page === "checkout") initCheckout();
     if (page === "handoff") initHandoff();
     if (page === "installer") initInstaller();
-    if (page === "product") initBuyButton();
+    if (page === "product") {
+      initBuyButton();
+      initProductCrossSell();
+    }
   });
+
+  var CROSS_SELL_IDS = [
+    "sample-post-inground",
+    "sample-post-spike",
+    "sample-mount-kit",
+    "sample-mount-plate",
+    "sample-clamp-4x4",
+    "sample-address-numbers",
+    "sample-flag-hardware"
+  ];
+
+  function productPath(id) {
+    var shop = document.body.getAttribute("data-shop-href") || "shop/index.html";
+    var base = shop.replace(/shop\/index\.html$/, "");
+    return base + "product/" + id + "/index.html";
+  }
+
+  function crossArt(product) {
+    var link = document.createElement("a");
+    link.className = "card-art";
+    link.href = productPath(product.id);
+    link.innerHTML = '<svg viewBox="0 0 640 480" aria-hidden="true" focusable="false"><rect width="640" height="480" fill="#f6f1e8"/><ellipse cx="320" cy="400" rx="190" ry="16" fill="#e5d9c8"/><rect x="230" y="150" width="180" height="150" rx="8" fill="' + (product.accent || "#1b3348") + '"/><rect x="250" y="300" width="28" height="90" fill="#5c4034"/></svg>';
+    return link;
+  }
+
+  function crossCard(product) {
+    var article = document.createElement("article");
+    article.className = "product-card";
+    var body = document.createElement("div");
+    body.className = "card-body";
+    var eyebrow = document.createElement("p");
+    eyebrow.className = "eyebrow";
+    eyebrow.textContent = product.brand;
+    var title = document.createElement("h3");
+    var titleLink = document.createElement("a");
+    titleLink.href = productPath(product.id);
+    titleLink.textContent = product.role;
+    title.append(titleLink);
+    var sample = document.createElement("p");
+    sample.className = "sample-line";
+    sample.textContent = "Sample price";
+    var price = document.createElement("p");
+    price.className = "price";
+    price.textContent = MMC.formatMoney(product.priceCents);
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-primary";
+    button.setAttribute("data-add", product.id);
+    button.textContent = "Add to cart";
+    button.addEventListener("click", function () {
+      addItem(product.id, 1);
+      button.textContent = "Added";
+      window.setTimeout(function () { button.textContent = "Add to cart"; }, 1200);
+    });
+    body.append(eyebrow, title, sample, price, button);
+    article.append(crossArt(product), body);
+    return article;
+  }
+
+  function crossSellNodes(skipIds) {
+    return CROSS_SELL_IDS.filter(function (id) { return !skipIds[id]; }).map(function (id) {
+      return catalog.find(function (entry) { return entry.id === id; });
+    }).filter(Boolean);
+  }
+
+  function buildCrossSell(skipIds) {
+    var picks = crossSellNodes(skipIds);
+    if (!picks.length) return null;
+    var section = document.createElement("section");
+    section.className = "install-cross";
+    var heading = document.createElement("h2");
+    heading.textContent = "Add the post & hardware";
+    var note = document.createElement("p");
+    note.textContent = "Optional sample add-ons for the post, the mount, and the house number. A larger mailbox is not required by the Postal Service or by Massachusetts.";
+    var grid = document.createElement("div");
+    grid.className = "product-grid";
+    picks.forEach(function (product) { grid.append(crossCard(product)); });
+    var more = document.createElement("p");
+    var moreLink = document.createElement("a");
+    moreLink.className = "button button-secondary";
+    moreLink.href = (document.body.getAttribute("data-shop-href") || "shop/index.html") + "?category=accessories";
+    moreLink.textContent = "Shop accessories";
+    more.append(moreLink);
+    section.append(heading, note, grid, more);
+    return section;
+  }
+
+  function initProductCrossSell() {
+    var product = catalog.find(function (entry) { return entry.id === document.body.getAttribute("data-product-id"); });
+    if (!product || product.category === "accessories" && product.art && String(product.art).indexOf("bundle") === 0) return;
+    if (product.category === "accessories" && String(product.art || "").indexOf("bundle") === 0) return;
+    var skip = {};
+    skip[product.id] = true;
+    if (String(product.art || "").indexOf("bundle") === 0) return;
+    var section = buildCrossSell(skip);
+    if (!section) return;
+    var wrap = document.querySelector("main .wrap");
+    if (!wrap) return;
+    var headings = wrap.querySelectorAll("h2");
+    var more = null;
+    Array.prototype.forEach.call(headings, function (heading) {
+      if (!more && heading.textContent.indexOf("More in") === 0) more = heading;
+    });
+    if (more) wrap.insertBefore(section, more);
+    else wrap.append(section);
+  }
+
+  function appendCartCrossSell(root, lines) {
+    var hasMailbox = lines.some(function (line) {
+      return ["standard", "large", "locking", "decorative"].indexOf(line.product.category) !== -1;
+    });
+    if (!hasMailbox) return;
+    var skip = {};
+    lines.forEach(function (line) { skip[line.product.id] = true; });
+    var section = buildCrossSell(skip);
+    if (section) root.append(section);
+  }
 })();

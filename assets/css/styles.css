@@ -302,6 +302,9 @@ img, svg { max-width: 100%; height: auto; }
   font-size: 0.95rem;
   max-width: 62ch;
 }
+.install-cross { margin-top: 2rem; }
+.install-cross > p, .bundle-note { color: var(--muted); max-width: 68ch; }
+.hero-bundles { padding-top: 1.2rem; }
 
 .hero-actions, .stack-actions { display: flex; flex-direction: column; gap: 0.7rem; }
 .hero-actions .button, .stack-actions .button { width: 100%; }

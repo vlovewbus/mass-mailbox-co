@@ -2,23 +2,21 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-// USPS-STD-7C large-capacity (LC) interior, in inches.
-// The standard's expanded-capacity gauge is 16 long × 13 wide × 7 high,
-// inserted with the 7-inch side vertical and the door able to close.
-// This shell clears that gauge: 17.5 deep, 14 wide, 7.5 high at the walls.
-const IN_D = 17.5;
-const IN_W = 14;
-const IN_H = 7.5;
-const WALL = 0.32;
-const FLOOR = 0.18;
-const INNER_R = IN_W / 2;
-const OUTER_R = INNER_R + WALL;
-const SPRING = FLOOR + IN_H;
-const DEPTH = IN_D;
+// Modern large post-mount mailbox, exterior inches.
+// Overall 9.5 high × 9.5 wide × 20.75 deep, including a short front lip.
+const W = 9.5;
+const H = 9.5;
+const D = 20.75;
+const WALL = 0.1;
+const LIP = 0.55;
+const BODY_D = D - LIP;
+const BACK_Z = -D / 2;
+const FRONT_Z = BACK_Z + BODY_D;
+const BODY_CZ = (BACK_Z + FRONT_Z) / 2;
 const OPEN = (100 * Math.PI) / 180;
-const PARCEL = { w: 9, h: 4, d: 12 };
-const Z_IN = -0.6;
-const Z_OUT = DEPTH / 2 + 1.05;
+const PARCEL = { w: 8, h: 6, d: 12 };
+const Z_IN = (BACK_Z + WALL + FRONT_Z) / 2;
+const Z_OUT = FRONT_Z + 0.15;
 const CYCLE = 9.2;
 
 const stage = document.getElementById("mailbox-stage");
@@ -45,7 +43,7 @@ if (stage && canvas) {
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.18;
     const coarse = window.matchMedia("(pointer: coarse)").matches;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.25 : 1.6));
 
@@ -56,17 +54,17 @@ if (stage && canvas) {
     pmrem.dispose();
 
     const camera = new THREE.PerspectiveCamera(34, 1, 0.08, 240);
-    camera.position.set(40, 9.5, 32);
+    camera.position.set(24, 11, 30);
 
     const controls = new OrbitControls(camera, canvas);
-    controls.target.set(0, 4.6, 7);
+    controls.target.set(0, 4.4, 1);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
     controls.autoRotate = false;
     controls.autoRotateSpeed = 0.55;
-    controls.minDistance = 24;
-    controls.maxDistance = 68;
+    controls.minDistance = 18;
+    controls.maxDistance = 64;
     controls.minPolarAngle = 0.85;
     controls.maxPolarAngle = 1.55;
     controls.zoomSpeed = 0.65;
@@ -81,20 +79,20 @@ if (stage && canvas) {
     fill.position.set(16, 8, -12);
     scene.add(fill);
 
-    const metal = new THREE.MeshStandardMaterial({
-      color: 0xd5dde3,
-      metalness: 0.72,
-      roughness: 0.38
+    const powder = new THREE.MeshStandardMaterial({
+      color: 0x1a1a1a,
+      metalness: 0.14,
+      roughness: 0.8
     });
-    const metalDark = new THREE.MeshStandardMaterial({
-      color: 0xa8b1b8,
-      metalness: 0.64,
-      roughness: 0.46
+    const powderDoor = new THREE.MeshStandardMaterial({
+      color: 0x141414,
+      metalness: 0.12,
+      roughness: 0.84
     });
     const hardware = new THREE.MeshStandardMaterial({
-      color: 0x2a3036,
-      metalness: 0.45,
-      roughness: 0.42
+      color: 0x3a3a3a,
+      metalness: 0.35,
+      roughness: 0.55
     });
     const flagMat = new THREE.MeshStandardMaterial({
       color: 0xd10f12,
@@ -122,73 +120,91 @@ if (stage && canvas) {
     const rig = new THREE.Group();
     scene.add(rig);
 
-    const arch = new THREE.Mesh(archGeometry(), metal);
-    arch.position.y = SPRING;
-    rig.add(arch);
+    const shellH = H - WALL * 2;
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(W, WALL, BODY_D), powder);
+    floor.position.set(0, WALL / 2, BODY_CZ);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(W, WALL, BODY_D), powder);
+    roof.position.set(0, H - WALL / 2, BODY_CZ);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(W, WALL, LIP + 0.04), powder);
+    lip.position.set(0, H - WALL / 2, FRONT_Z + LIP / 2 - 0.02);
+    const sideGeo = new THREE.BoxGeometry(WALL, shellH, BODY_D);
+    const leftWall = new THREE.Mesh(sideGeo, powder);
+    leftWall.position.set(-W / 2 + WALL / 2, H / 2, BODY_CZ);
+    const rightWall = new THREE.Mesh(sideGeo, powder);
+    rightWall.position.set(W / 2 - WALL / 2, H / 2, BODY_CZ);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(W - WALL * 2, shellH, WALL), powder);
+    back.position.set(0, H / 2, BACK_Z + WALL / 2);
+    rig.add(floor, roof, lip, leftWall, rightWall, back);
 
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(OUTER_R * 2, FLOOR, DEPTH), metal);
-    floor.position.y = FLOOR / 2;
-    rig.add(floor);
-
-    const wallGeo = new THREE.BoxGeometry(WALL, IN_H + 0.06, DEPTH);
-    const leftWall = new THREE.Mesh(wallGeo, metal);
-    leftWall.position.set(-(INNER_R + WALL / 2), FLOOR + IN_H / 2, 0);
-    const rightWall = new THREE.Mesh(wallGeo, metal);
-    rightWall.position.set(INNER_R + WALL / 2, FLOOR + IN_H / 2, 0);
-    rig.add(leftWall, rightWall);
-
-    const back = new THREE.Mesh(plateGeometry(0.16), metalDark);
-    back.position.z = -DEPTH / 2 - 0.08;
-    rig.add(back);
-
+    const doorH = H - WALL - 0.16;
     const doorPivot = new THREE.Group();
-    doorPivot.position.set(0, 0, DEPTH / 2);
-    const door = new THREE.Mesh(plateGeometry(0.12), metal);
+    doorPivot.position.set(0, 0.04, FRONT_Z);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(W - 0.28, doorH, 0.08), powderDoor);
+    door.position.set(0, doorH / 2, 0.06);
     doorPivot.add(door);
-    const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(12.2, 3.15),
-      new THREE.MeshBasicMaterial({ map: letteringTexture(), transparent: true, depthWrite: false })
-    );
-    label.position.set(0, 6.15, 0.14);
-    doorPivot.add(label);
-    const sideLabel = new THREE.Mesh(
-      new THREE.PlaneGeometry(9.2, 2.4),
-      new THREE.MeshBasicMaterial({ map: letteringTexture(), transparent: true, depthWrite: false })
-    );
-    sideLabel.position.set(OUTER_R + 0.03, 4.15, -1.2);
-    sideLabel.rotation.y = Math.PI / 2;
-    rig.add(sideLabel);
     const handle = buildHandle(hardware);
-    handle.position.set(0, 11.15, 0.12);
+    handle.position.set(0, doorH - 1.15, 0.16);
     doorPivot.add(handle);
-    [-5.4, 5.4].forEach((x) => {
-      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.15, 10), hardware);
+    [-3.4, 3.4].forEach((x) => {
+      const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.7, 8), hardware);
       hinge.rotation.z = Math.PI / 2;
-      hinge.position.set(x, 0.02, 0.08);
+      hinge.position.set(x, 0.08, 0.04);
       doorPivot.add(hinge);
     });
     rig.add(doorPivot);
 
+    const emboss = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.2, 2.15),
+      new THREE.MeshStandardMaterial({
+        map: letteringTexture(),
+        color: 0xffffff,
+        roughness: 0.9,
+        metalness: 0.05
+      })
+    );
+    emboss.position.set(W / 2 + 0.012, H * 0.56, -0.4);
+    emboss.rotation.y = Math.PI / 2;
+    rig.add(emboss);
+
     const flag = buildFlag(flagMat, hardware);
-    flag.position.set(OUTER_R + 0.05, 8.4, -2.4);
+    flag.position.set(W / 2 + 0.02, H * 0.62, 2.2);
     rig.add(flag);
 
-    const post = new THREE.Mesh(new THREE.BoxGeometry(3.5, 16, 3.5), woodMat);
-    post.position.set(0, -8, -1.1);
+    rig.add(dimensionLine(
+      new THREE.Vector3(-W / 2, H + 1.35, FRONT_Z - 1.2),
+      new THREE.Vector3(W / 2, H + 1.35, FRONT_Z - 1.2),
+      "9.5\" W",
+      new THREE.Vector3(0, 0.85, 0)
+    ));
+    rig.add(dimensionLine(
+      new THREE.Vector3(W / 2 + 1.55, 0, FRONT_Z),
+      new THREE.Vector3(W / 2 + 1.55, H, FRONT_Z),
+      "9.5\" H",
+      new THREE.Vector3(1.15, 0, 0)
+    ));
+    rig.add(dimensionLine(
+      new THREE.Vector3(W / 2 + 2.3, 2.6, BACK_Z),
+      new THREE.Vector3(W / 2 + 2.3, 2.6, BACK_Z + D),
+      "20.75\" D",
+      new THREE.Vector3(1.45, 0, 0)
+    ));
+
+    const post = new THREE.Mesh(new THREE.BoxGeometry(3.5, 15, 3.5), woodMat);
+    post.position.set(0, -7.5, -1.2);
     rig.add(post);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 8.5), woodMat);
-    cap.position.set(0, -0.12, -0.4);
-    rig.add(cap);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.18, 7.2), powder);
+    plate.position.set(0, -0.08, -0.6);
+    rig.add(plate);
 
     const parcel = new THREE.Group();
     const carton = new THREE.Mesh(new THREE.BoxGeometry(PARCEL.w, PARCEL.h, PARCEL.d), cardMat);
     parcel.add(carton);
-    const girth = new THREE.Mesh(new THREE.BoxGeometry(PARCEL.w + 0.04, PARCEL.h + 0.04, 1.45), tapeMat);
+    const girth = new THREE.Mesh(new THREE.BoxGeometry(PARCEL.w + 0.04, PARCEL.h + 0.04, 1.35), tapeMat);
     parcel.add(girth);
-    const seam = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, PARCEL.d + 0.04), tapeMat);
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.045, PARCEL.d + 0.04), tapeMat);
     seam.position.y = PARCEL.h / 2 + 0.01;
     parcel.add(seam);
-    parcel.position.y = FLOOR + PARCEL.h / 2 + 0.03;
+    parcel.position.y = WALL + PARCEL.h / 2 + 0.04;
     rig.add(parcel);
 
     const ground = contactBlob(34, 22);
@@ -345,39 +361,6 @@ function smooth(value) {
   return t * t * (3 - 2 * t);
 }
 
-function archGeometry() {
-  const shape = new THREE.Shape();
-  shape.moveTo(OUTER_R, 0);
-  shape.absarc(0, 0, OUTER_R, 0, Math.PI, false);
-  shape.lineTo(-INNER_R, 0);
-  shape.absarc(0, 0, INNER_R, Math.PI, 0, true);
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: DEPTH,
-    bevelEnabled: false,
-    curveSegments: 28,
-    steps: 1
-  });
-  geometry.translate(0, 0, -DEPTH / 2);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function plateGeometry(thickness) {
-  const shape = new THREE.Shape();
-  shape.moveTo(-OUTER_R, 0);
-  shape.lineTo(-OUTER_R, SPRING);
-  shape.absarc(0, SPRING, OUTER_R, Math.PI, 0, true);
-  shape.lineTo(OUTER_R, 0);
-  shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness,
-    bevelEnabled: false,
-    curveSegments: 28
-  });
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 function buildHandle(material) {
   const group = new THREE.Group();
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.4, 12), material);
@@ -398,8 +381,8 @@ function buildFlag(flagMaterial, hardware) {
   const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.45, 10), hardware);
   axle.rotation.z = Math.PI / 2;
   group.add(axle);
-  const flag = new THREE.Mesh(new THREE.BoxGeometry(0.12, 5.1, 3.6), flagMaterial);
-  flag.position.set(0.12, 2.7, 0);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.35, 1.55), flagMaterial);
+  flag.position.set(0.08, 1.25, 0);
   group.add(flag);
   return group;
 }
@@ -450,20 +433,80 @@ function cardboardTexture() {
 function letteringTexture() {
   const canvas = document.createElement("canvas");
   canvas.width = 2048;
-  canvas.height = 512;
+  canvas.height = 384;
   const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#1a1a1a";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#1c2126";
-  ctx.font = "700 210px Georgia, 'Times New Roman', serif";
-  ctx.fillText("U.S. MAIL", 1024, 175);
-  ctx.font = "700 62px 'Source Sans 3', 'Segoe UI', sans-serif";
-  ctx.fillText("APPROVED BY THE POSTMASTER GENERAL", 1024, 360);
+  ctx.fillStyle = "#6e6e6e";
+  ctx.font = "600 150px Georgia, 'Times New Roman', serif";
+  ctx.fillText("U.S. MAIL", 1024, 130);
+  ctx.font = "600 46px 'Source Sans 3', 'Segoe UI', sans-serif";
+  ctx.fillStyle = "#5a5a5a";
+  ctx.fillText("APPROVED BY THE POSTMASTER GENERAL", 1024, 250);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
+}
+
+function dimensionLine(from, to, text, labelOffset) {
+  const group = new THREE.Group();
+  const dir = new THREE.Vector3().subVectors(to, from);
+  const length = dir.length();
+  const unit = dir.clone().normalize();
+  group.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([from, to]),
+    new THREE.LineBasicMaterial({ color: 0x1b3348 })
+  ));
+  const cone = new THREE.ConeGeometry(0.16, 0.42, 8);
+  const mat = new THREE.MeshBasicMaterial({ color: 0x1b3348 });
+  const start = new THREE.Mesh(cone, mat);
+  const end = new THREE.Mesh(cone, mat);
+  start.position.copy(from).add(unit.clone().multiplyScalar(0.21));
+  end.position.copy(to).add(unit.clone().multiplyScalar(-0.21));
+  start.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), unit.clone().negate());
+  end.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), unit);
+  group.add(start, end);
+  const sprite = labelSprite(text, length > 14 ? 6.4 : 3.8);
+  sprite.position.copy(from).add(to).multiplyScalar(0.5).add(labelOffset);
+  group.add(sprite);
+  return group;
+}
+
+function labelSprite(text, width) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 192;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "rgba(255, 252, 248, 0.95)";
+  roundRect(ctx, 16, 28, 736, 136, 68);
+  ctx.fill();
+  ctx.fillStyle = "#1b3348";
+  ctx.font = "700 78px 'Source Sans 3', 'Segoe UI', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 384, 96);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false
+  }));
+  sprite.scale.set(width, width * 0.25, 1);
+  return sprite;
+}
+
+function roundRect(ctx, x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + width, y, x + width, y + height, radius);
+  ctx.arcTo(x + width, y + height, x, y + height, radius);
+  ctx.arcTo(x, y + height, x, y, radius);
+  ctx.arcTo(x, y, x + width, y, radius);
+  ctx.closePath();
 }
 
 function contactBlob(width, depth) {
